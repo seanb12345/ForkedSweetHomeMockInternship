@@ -727,10 +727,43 @@ public class FurnitureTable extends JTable implements View, Printable {
    * Prints this component to make it fill <code>pageFormat</code> imageable size.
    */
   public int print(Graphics g, PageFormat pageFormat, int pageIndex) throws PrinterException {
+    return print(g, pageFormat, pageIndex, false);
+  }
+
+  /**
+   * Prints this component to make it fill <code>pageFormat</code> imageable size.
+   * If <code>levelColumnPrinted</code> is <code>true</code>, the printed table contains
+   * a Level column even if this column isn't displayed on screen. 
+   * The columns displayed on screen aren't modified.
+   */
+  public int print(Graphics g, PageFormat pageFormat, int pageIndex, 
+                   boolean levelColumnPrinted) throws PrinterException {
     // Create a printable column model from the column model of this table 
     // with printable renderers for each column
     DefaultTableColumnModel printableColumnModel = new DefaultTableColumnModel();
     TableColumnModel columnModel = getColumnModel();
+    List<TableColumn> printedColumns = new ArrayList<TableColumn>();
+    for (int columnIndex = 0, n = columnModel.getColumnCount(); columnIndex < n; columnIndex++) {
+      printedColumns.add(columnModel.getColumn(columnIndex));
+    }
+    if (levelColumnPrinted
+        && columnModel instanceof FurnitureTableColumnModel) {
+      boolean levelColumnDisplayed = false;
+      int nameColumnIndex = -1;
+      for (int i = 0; i < printedColumns.size(); i++) {
+        Object identifier = printedColumns.get(i).getIdentifier();
+        if (identifier == HomePieceOfFurniture.SortableProperty.LEVEL) {
+          levelColumnDisplayed = true;
+        } else if (identifier == HomePieceOfFurniture.SortableProperty.NAME) {
+          nameColumnIndex = i;
+        }
+      }
+      if (!levelColumnDisplayed) {
+        // Add Level column after Name column, or as first column
+        printedColumns.add(nameColumnIndex + 1, ((FurnitureTableColumnModel)columnModel).getAvailableColumn(
+            HomePieceOfFurniture.SortableProperty.LEVEL));
+      }
+    }
     final DefaultTableCellRenderer defaultRenderer = new DefaultTableCellRenderer();
     defaultRenderer.setHorizontalAlignment(DefaultTableCellRenderer.CENTER);
     TableCellRenderer printableHeaderRenderer = new TableCellRenderer() {
@@ -750,8 +783,7 @@ public class FurnitureTable extends JTable implements View, Printable {
           return headerRendererLabel;
         }
       };
-    for (int columnIndex = 0, n = columnModel.getColumnCount(); columnIndex < n; columnIndex++) {
-      final TableColumn tableColumn = columnModel.getColumn(columnIndex);
+    for (final TableColumn tableColumn : printedColumns) {
       // Create a printable column from existing table column
       TableColumn printableColumn = new TableColumn();
       printableColumn.setIdentifier(tableColumn.getIdentifier());
@@ -1015,6 +1047,13 @@ public class FurnitureTable extends JTable implements View, Printable {
       addHomeListener(home);
       addLanguageListener(preferences);
       updateModelColumns(home.getFurnitureVisibleProperties());
+    }
+
+    /**
+     * Returns the column matching the given <code>property</code>, displayed or not.
+     */
+    public TableColumn getAvailableColumn(HomePieceOfFurniture.SortableProperty property) {
+      return this.availableColumns.get(property);
     }
 
     /**

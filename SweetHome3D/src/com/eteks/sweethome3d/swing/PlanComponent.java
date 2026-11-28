@@ -2006,8 +2006,80 @@ public class PlanComponent extends JComponent implements PlanView, Scrollable, P
   /**
    * Prints this component plan at the scale given in the home print attributes or at a scale 
    * that makes it fill <code>pageFormat</code> imageable size if this attribute is <code>null</code>.
+   * If the home contains levels, the pages of each viewable level are printed one after the other
+   * in the home level order, and the selected level is restored once the page is printed.
    */
   public int print(Graphics g, PageFormat pageFormat, int pageIndex) {
+    List<Level> levels = this.home.getLevels();
+    if (levels.isEmpty()) {
+      return printSelectedLevel(g, pageFormat, pageIndex);
+    }
+    // Print the plan of each viewable level, one level after the other in home level order.
+    // Printing a level requires to select it temporarily, so keep the current selection
+    // to restore it whatever happens.
+    Level oldSelectedLevel = this.home.getSelectedLevel();
+    boolean oldAllLevelsSelection = this.home.isAllLevelsSelection();
+    List<Selectable> oldSelectedItems = new ArrayList<Selectable>(this.home.getSelectedItems());
+    try {
+      int levelPageIndex = pageIndex;
+      for (Level level : levels) {
+        if (level.isViewable()) {
+          this.home.setSelectedLevel(level);
+          int levelPageCount = getSelectedLevelPrintedPageCount(g, pageFormat);
+          if (levelPageIndex < levelPageCount) {
+            return printSelectedLevel(g, pageFormat, levelPageIndex);
+          }
+          levelPageIndex -= levelPageCount;
+        }
+      }
+      return NO_SUCH_PAGE;
+    } finally {
+      if (this.home.getSelectedLevel() != oldSelectedLevel) {
+        this.home.setSelectedLevel(oldSelectedLevel);
+        // Changing level may have deselected items of other levels
+        this.home.setSelectedItems(oldSelectedItems);
+        this.home.setAllLevelsSelection(oldAllLevelsSelection);
+      }
+    }
+  }
+
+  /**
+   * Returns the count of pages required to print the plan at the selected level,
+   * or 0 if there's nothing to print at that level.
+   */
+  private int getSelectedLevelPrintedPageCount(Graphics g, PageFormat pageFormat) {
+    Rectangle2D printedItemBounds = getItemsBounds(g, getPaintedItems());
+    if (printedItemBounds == null) {
+      return 0;
+    } else if (this.home.getPrint() == null || this.home.getPrint().getPlanScale() == null) {
+      return 1;
+    } else {
+      float printScale = this.home.getPrint().getPlanScale().floatValue() * LengthUnit.centimeterToInch(72);
+      return getPrintedPagesPerRow(printedItemBounds, printScale, pageFormat.getImageableWidth())
+          * getPrintedPagesPerColumn(printedItemBounds, printScale, pageFormat.getImageableHeight());
+    }
+  }
+
+  private int getPrintedPagesPerRow(Rectangle2D printedItemBounds, float printScale, double imageableWidth) {
+    int pagesPerRow = (int)(printedItemBounds.getWidth() * printScale / imageableWidth);
+    if (printedItemBounds.getWidth() * printScale != imageableWidth) {
+      pagesPerRow++;
+    }
+    return pagesPerRow;
+  }
+
+  private int getPrintedPagesPerColumn(Rectangle2D printedItemBounds, float printScale, double imageableHeight) {
+    int pagesPerColumn = (int)(printedItemBounds.getHeight() * printScale / imageableHeight);
+    if (printedItemBounds.getHeight() * printScale != imageableHeight) {
+      pagesPerColumn++;
+    }
+    return pagesPerColumn;
+  }
+
+  /**
+   * Prints the page at <code>pageIndex</code> of the plan displayed at the selected level.
+   */
+  private int printSelectedLevel(Graphics g, PageFormat pageFormat, int pageIndex) {
     List<Selectable> printedItems = getPaintedItems(); 
     Rectangle2D printedItemBounds = getItemsBounds(g, printedItems);
     if (printedItemBounds != null) {
@@ -2033,14 +2105,8 @@ public class PlanComponent extends JComponent implements PlanView, Scrollable, P
       } else {
         // Apply print scale to paper size expressed in 1/72nds of an inch
         printScale = this.home.getPrint().getPlanScale().floatValue() * LengthUnit.centimeterToInch(72);
-        pagesPerRow = (int)(printedItemBounds.getWidth() * printScale / imageableWidth);
-        if (printedItemBounds.getWidth() * printScale != imageableWidth) {
-          pagesPerRow++;
-        }
-        pagesPerColumn = (int)(printedItemBounds.getHeight() * printScale / imageableHeight);
-        if (printedItemBounds.getHeight() * printScale != imageableHeight) {
-          pagesPerColumn++;
-        }
+        pagesPerRow = getPrintedPagesPerRow(printedItemBounds, printScale, imageableWidth);
+        pagesPerColumn = getPrintedPagesPerColumn(printedItemBounds, printScale, imageableHeight);
         if (pageIndex >= pagesPerRow * pagesPerColumn) {
           return NO_SUCH_PAGE;
         }
