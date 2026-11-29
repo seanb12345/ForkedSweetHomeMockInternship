@@ -278,9 +278,24 @@ public class HomePrintableComponent extends JComponent implements Printable {
         if (homeName == null) {
           homeName = "";
         }
+        Level printedLevel = this.home.getSelectedLevel();
+        if (homePrint.isPlanPrinted()
+            && page >= this.furniturePageCount
+            && page < this.furniturePageCount + this.planPageCount) {
+          // As each viewable level is printed in plan pages, use the level printed in this page
+          Level planPageLevel = null;
+          if (planView instanceof PlanComponent) {
+            planPageLevel = ((PlanComponent)planView).getPrintedLevel(g, pageFormat, page - this.furniturePageCount);
+          } else if (planView instanceof MultipleLevelsPlanPanel) {
+            planPageLevel = ((MultipleLevelsPlanPanel)planView).getPrintedLevel(g, pageFormat, page - this.furniturePageCount);
+          }
+          if (planPageLevel != null) {
+            printedLevel = planPageLevel;
+          }
+        }
         String levelName = "";
-        if (this.home.getSelectedLevel() != null) {
-          levelName = this.home.getSelectedLevel().getName();
+        if (printedLevel != null) {
+          levelName = printedLevel.getName();
         }
         String homePresentationName = this.controller.getContentManager().getPresentationName(
              homeName, ContentManager.ContentType.SWEET_HOME_3D);
@@ -351,25 +366,33 @@ public class HomePrintableComponent extends JComponent implements Printable {
           && (homePrint == null
               || homePrint.isPlanPrinted()
               || homePrint.isView3DPrinted())) {
-        final Level selectedLevel = home.getSelectedLevel();
         furnitureTable = (FurnitureTable)furnitureView;
         furnitureFilter = furnitureTable.getFurnitureFilter();
         furnitureTable.setFurnitureFilter(new FurnitureTable.FurnitureFilter() {
             public boolean include(Home home, HomePieceOfFurniture piece) {
-              // Print only furniture at selected level when the plan or the 3D view is printed
+              // Print furniture of every viewable level when the plan or the 3D view is printed,
+              // since the plan of each viewable level is printed
               return (furnitureFilter == null || furnitureFilter.include(home, piece))
-                  && piece.isAtLevel(selectedLevel)
                   && (piece.getLevel() == null || piece.getLevel().isViewable());
             }
           });
       } else {
         furnitureFilter = null;
       }
-      // Try to print next furniture view page      
-      pageExists = ((Printable)furnitureView).print(g2D, pageFormat, page);
-      if (furnitureTable != null) {
-        // Restore previous filter
-        ((FurnitureTable)furnitureView).setFurnitureFilter(furnitureFilter);
+      try {
+        // Try to print next furniture view page
+        if (furnitureView instanceof FurnitureTable) {
+          // Add a level column to the printed table to distinguish furniture of each level
+          pageExists = ((FurnitureTable)furnitureView).print(g2D, pageFormat, page,
+              !this.home.getLevels().isEmpty());
+        } else {
+          pageExists = ((Printable)furnitureView).print(g2D, pageFormat, page);
+        }
+      } finally {
+        if (furnitureTable != null) {
+          // Restore previous filter
+          furnitureTable.setFurnitureFilter(furnitureFilter);
+        }
       }
       if (pageExists == PAGE_EXISTS
           && !this.printablePages.contains(page)) {

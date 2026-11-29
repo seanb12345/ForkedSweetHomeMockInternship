@@ -666,6 +666,13 @@ public class MultipleLevelsPlanPanel extends JPanel implements PlanView, Printab
   }
 
   /**
+   * Returns the level printed at the given <code>pageIndex</code> by the plan component.
+   */
+  public Level getPrintedLevel(Graphics graphics, PageFormat pageFormat, int pageIndex) {
+    return this.planComponent.getPrintedLevel(graphics, pageFormat, pageIndex);
+  }
+
+  /**
    * Returns the preferred scale to print the plan component.
    */
   public float getPrintPreferredScale(Graphics graphics, PageFormat pageFormat) {
